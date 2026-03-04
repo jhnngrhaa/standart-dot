@@ -81,7 +81,7 @@
     timeout = 0
     default_icon = ""
 
-# Kustomisasi untuk aplikasi khusus (Semua dibuat monokrom)
+# Kustomisasi untuk aplikasi khusus (tema netral)
 [battery]
     appname = "Battery"
     background = "#232323"

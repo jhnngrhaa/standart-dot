@@ -1,129 +1,229 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Warna untuk output
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
-# Fungsi untuk print status
 log() {
-    echo -e "${BLUE}[INFO]${NC} $1"
+  echo -e "${BLUE}[INFO]${NC} $1"
 }
 
 success() {
-    echo -e "${GREEN}[OK]${NC} $1"
+  echo -e "${GREEN}[OK]${NC} $1"
 }
 
 warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
+  echo -e "${YELLOW}[WARN]${NC} $1"
 }
 
 error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+  echo -e "${RED}[ERROR]${NC} $1"
 }
 
-# Lokasi dotfiles saat ini
-DOTFILES_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CONFIG_DIR="$HOME/.config"
+BACKUP_SUFFIX="$(date +%Y%m%d_%H%M%S)"
 
-# --- 1. TAMPILKAN PREVIEW ---
-if [ -f "$DOTFILES_DIR/waybar/image.png" ]; then
-    log "Menampilkan preview setup..."
-    # Coba tampilkan dengan kitten (kitty) atau imv/feh jika ada
-    if command -v kitten &> /dev/null; then
-        kitten icat "$DOTFILES_DIR/waybar/image.png"
-    elif command -v imv &> /dev/null; then
-        imv "$DOTFILES_DIR/waybar/image.png" &
-    else
-        warn "Preview image ada di waybar/image.png (install kitten/imv untuk melihat di terminal)"
-    fi
-else
-    warn "Preview image (waybar/image.png) tidak ditemukan."
-fi
-
-echo ""
-echo -e "${YELLOW}!!! PERINGATAN !!!${NC}"
-echo "Script ini akan membackup config lama kamu ke format .bak"
-echo "dan menggantinya dengan symlink dari dotfiles ini."
-read -p "Lanjutkan instalasi? (y/n) " -n 1 -r
-echo ""
-if [[ ! $REPLY =~ ^[Yy]$ ]]; then
-    error "Instalasi dibatalkan."
-    exit 1
-fi
-
-# --- 1.5 INSTALASI DEPENDENSI UTAMA & TEMA ---
-echo ""
-log "Memeriksa dan menginstal paket yang dibutuhkan..."
-
-# Daftar paket lengkap
-# Core: Hyprland, Waybar, Rofi, Eww, Kitty
-# Utils: Dunst (Notif), SWWW (Wallpaper), Polkit (Auth), Nautilus (File), Blueman (BT)
-# Screenshot & Clip: Grim, Slurp, WL-Clipboard
-# Audio & Brightness: Pamixer, Brightnessctl
-# Themes: Catppuccin, Tela Icons, Deepin Cursor, Nordic Cursor
-
-PACKAGES="hyprland waybar rofi-wayland eww-wayland kitty \
-dunst swww polkit-kde-agent nemo nemo-fileroller \
-hyprlock hypridle file-roller jq qt6ct wireplumber \
-xdg-desktop-portal-hyprland xdg-desktop-portal-gtk \
-grim slurp wl-clipboard wf-recorder cliphist pamixer brightnessctl \
-inverse-icon-theme-git bibata-cursor-theme \
-visual-studio-code-bin google-chrome spotify scrcpy \
-bluez-utils networkmanager fastfetch gvfs"
-
-if command -v yay &> /dev/null; then
-    yay -S --needed $PACKAGES
-    success "Paket berhasil diinstal via yay."
-elif command -v paru &> /dev/null; then
-    paru -S --needed $PACKAGES
-    success "Paket berhasil diinstal via paru."
-else
-    warn "yay atau paru tidak ditemukan. Lewati instalasi paket otomatis."
-    warn "Silakan instal manual: $PACKAGES"
-fi
-echo ""
-
-# --- 2. FUNGSI LINKING ---
-link_config() {
-    local folder_name=$1
-    local source_path="$DOTFILES_DIR/$folder_name"
-    local target_path="$CONFIG_DIR/$folder_name"
-
-    log "Memproses: $folder_name"
-
-    # Cek apakah source ada di dotfiles
-    if [ ! -d "$source_path" ] && [ ! -f "$source_path" ]; then
-        warn "Sumber tidak ditemukan: $source_path (Melewati...)"
-        return
-    fi
-
-    # Cek target, backup jika ada (dan bukan symlink yang benar)
-    if [ -e "$target_path" ] || [ -L "$target_path" ]; then
-        # Cek apakah sudah symlink ke tempat yang benar
-        current_link=$(readlink -f "$target_path")
-        if [ "$current_link" == "$source_path" ]; then
-            success "$folder_name sudah terhubung dengan benar."
-            return
-        fi
-
-        warn "Config lama ditemukan. Membuat backup..."
-        mv "$target_path" "${target_path}.bak_$(date +%Y%m%d_%H%M%S)"
-        success "Backup dibuat di ${target_path}.bak_..."
-    fi
-
-    # Buat symlink
-    ln -s "$source_path" "$target_path"
-    success "Symlink dibuat: $target_path -> $source_path"
+confirm_yes() {
+  local prompt="$1"
+  read -r -p "$prompt [Y/n]: " answer
+  case "$answer" in
+    ""|Y|y|YES|yes)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
 }
 
-# --- 3. EKSEKUSI LINKING ---
-# Pastikan folder config ada
+install_packages() {
+  local official_packages=(
+    hyprland
+    waybar
+    rofi-wayland
+    eww-wayland
+    kitty
+    dunst
+    swww
+    polkit-kde-agent
+    nemo
+    nemo-fileroller
+    hyprlock
+    hypridle
+    file-roller
+    jq
+    qt6ct
+    wireplumber
+    xdg-desktop-portal-hyprland
+    xdg-desktop-portal-gtk
+    grim
+    slurp
+    wl-clipboard
+    wf-recorder
+    cliphist
+    pamixer
+    brightnessctl
+    bluez-utils
+    networkmanager
+    fastfetch
+    gvfs
+  )
+
+  local aur_packages=(
+    inverse-icon-theme-git
+    bibata-cursor-theme
+    visual-studio-code-bin
+    google-chrome
+    spotify
+    scrcpy
+  )
+
+  if command -v yay >/dev/null 2>&1; then
+    log "Installing packages with yay..."
+    yay -S --needed "${official_packages[@]}" "${aur_packages[@]}" || warn "Some packages failed to install with yay."
+    return
+  fi
+
+  if command -v paru >/dev/null 2>&1; then
+    log "Installing packages with paru..."
+    paru -S --needed "${official_packages[@]}" "${aur_packages[@]}" || warn "Some packages failed to install with paru."
+    return
+  fi
+
+  warn "yay/paru not found. Package installation skipped."
+  warn "Install manually if needed."
+}
+
+backup_target() {
+  local target_path="$1"
+  if [ -e "$target_path" ] || [ -L "$target_path" ]; then
+    mv "$target_path" "${target_path}.bak_${BACKUP_SUFFIX}"
+    success "Backup created: ${target_path}.bak_${BACKUP_SUFFIX}"
+  fi
+}
+
+link_config() {
+  local name="$1"
+  local src="$DOTFILES_DIR/$name"
+  local dst="$CONFIG_DIR/$name"
+
+  if [ ! -e "$src" ]; then
+    warn "Source not found, skipped: $src"
+    return
+  fi
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "$name already linked."
+    return
+  fi
+
+  backup_target "$dst"
+  ln -s "$src" "$dst"
+  success "Linked: $dst -> $src"
+}
+
+link_home_file() {
+  local file_name="$1"
+  local src="$DOTFILES_DIR/$file_name"
+  local dst="$HOME/$file_name"
+
+  if [ ! -f "$src" ]; then
+    warn "File not found, skipped: $src"
+    return
+  fi
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "$file_name already linked."
+    return
+  fi
+
+  backup_target "$dst"
+  ln -s "$src" "$dst"
+  success "Linked: $dst -> $src"
+}
+
+setup_fonts() {
+  local src="$DOTFILES_DIR/fonts"
+  local dst_dir="$HOME/.local/share"
+  local dst="$dst_dir/fonts"
+
+  if [ ! -d "$src" ]; then
+    warn "Fonts directory not found, skipped."
+    return
+  fi
+
+  mkdir -p "$dst_dir"
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "Fonts already linked."
+  else
+    backup_target "$dst"
+    ln -s "$src" "$dst"
+    success "Linked fonts: $dst -> $src"
+  fi
+
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -fv >/dev/null 2>&1 || warn "fc-cache failed."
+    success "Font cache refreshed."
+  else
+    warn "fc-cache not found."
+  fi
+}
+
+apply_theme_settings() {
+  if ! command -v gsettings >/dev/null 2>&1; then
+    warn "gsettings not found, theme settings skipped."
+    return
+  fi
+
+  log "Applying GTK/icon/cursor settings..."
+  if [ ! -d "$HOME/.themes/MonoThemeDark" ]; then
+    log "MonoThemeDark not found, cloning Mono GTK theme..."
+    if command -v git >/dev/null 2>&1; then
+      rm -rf /tmp/Mono-gtk-theme
+      git clone https://github.com/witalihirsch/Mono-gtk-theme.git /tmp/Mono-gtk-theme >/dev/null 2>&1 || warn "Failed to clone Mono GTK theme."
+      mkdir -p "$HOME/.themes"
+      cp -r /tmp/Mono-gtk-theme/Mono* "$HOME/.themes/" 2>/dev/null || true
+      rm -rf /tmp/Mono-gtk-theme
+    else
+      warn "git not found, cannot auto-install Mono GTK theme."
+    fi
+  fi
+
+  gsettings set org.gnome.desktop.interface gtk-theme 'MonoThemeDark' 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface icon-theme 'Reversal-black-dark' 2>/dev/null || true
+  gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Ice' 2>/dev/null || true
+
+  if command -v nemo >/dev/null 2>&1; then
+    gsettings set org.nemo.desktop show-desktop-icons false 2>/dev/null || true
+    gsettings set org.nemo.window-state sidebar-width 200 2>/dev/null || true
+  fi
+
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl --user restart xdg-desktop-portal-gtk.service 2>/dev/null || true
+  fi
+
+  success "Theme settings applied (where supported)."
+}
+
+echo
+log "Standart Dot Installer"
+warn "Existing config/files will be backed up with suffix .bak_${BACKUP_SUFFIX}."
+
+if ! confirm_yes "Continue installation?"; then
+  error "Installation cancelled."
+  exit 1
+fi
+
+if confirm_yes "Install required packages?"; then
+  install_packages
+fi
+
 mkdir -p "$CONFIG_DIR"
 
-# List folder yang mau di-link
 link_config "eww"
 link_config "hypr"
 link_config "waybar"
@@ -134,102 +234,12 @@ link_config "kitty"
 link_config "dunst"
 link_config "hypridle"
 
-# --- 4. LINK FILE (Untuk .bashrc dll) ---
-link_file() {
-    local file_name=$1
-    local source_path="$DOTFILES_DIR/$file_name"
-    local target_path="$HOME/$file_name"
+link_home_file ".bashrc"
+setup_fonts
 
-    log "Memproses: $file_name"
-
-    # Cek source
-    if [ ! -f "$source_path" ]; then
-        error "Sumber file tidak ditemukan: $source_path"
-        return
-    fi
-
-    # Cek target, backup jika ada
-    if [ -f "$target_path" ] || [ -L "$target_path" ]; then
-        current_link=$(readlink -f "$target_path")
-        if [ "$current_link" == "$source_path" ]; then
-            success "$file_name sudah terhubung dengan benar."
-            return
-        fi
-
-        warn "File lama ditemukan. Membuat backup..."
-        mv "$target_path" "${target_path}.bak_$(date +%Y%m%d_%H%M%S)"
-        success "Backup dibuat di ${target_path}.bak_..."
-    fi
-
-    # Buat symlink
-    ln -s "$source_path" "$target_path"
-    success "Symlink dibuat: $target_path -> $source_path"
-}
-
-# Link .bashrc
-link_file ".bashrc"
-
-# --- 5. LINK FONTS CUSTOM ---
-echo ""
-if [ -d "$DOTFILES_DIR/fonts" ]; then
-    log "Memproses: fonts"
-    mkdir -p "$HOME/.local/share"
-    
-    if [ -d "$HOME/.local/share/fonts" ] && [ ! -L "$HOME/.local/share/fonts" ]; then
-        warn "Folder font asli ditemukan. Membuat backup..."
-        mv "$HOME/.local/share/fonts" "$HOME/.local/share/fonts.bak_$(date +%Y%m%d_%H%M%S)"
-    fi
-    
-    if [ ! -L "$HOME/.local/share/fonts" ]; then
-        ln -s "$DOTFILES_DIR/fonts" "$HOME/.local/share/fonts"
-        success "Font berhasil ditautkan!"
-    fi
-    
-    # Refresh cache font sistem
-    fc-cache -fv &> /dev/null
-    success "Cache font diperbarui."
-else
-    warn "Folder fonts tidak ditemukan di dotfiles. Lewati setup font."
+if confirm_yes "Apply GTK/icon/cursor settings with gsettings?"; then
+  apply_theme_settings
 fi
 
-# --- 6. APPLY THEMES (ALL DONE) ---
-echo ""
-log "Menerapkan tema MonoTheme secara otomatis..."
-
-# Install Theme variants if not exists
-if [ ! -d "$HOME/.themes/MonoThemeDark" ]; then
-    log "Cloning Mono-gtk-theme from GitHub..."
-    git clone https://github.com/witalihirsch/Mono-gtk-theme.git /tmp/Mono-gtk-theme
-    mkdir -p "$HOME/.themes"
-    cp -r /tmp/Mono-gtk-theme/Mono* "$HOME/.themes/"
-    rm -rf /tmp/Mono-gtk-theme
-fi
-
-if command -v gsettings &> /dev/null; then
-    gsettings set org.gnome.desktop.interface gtk-theme 'MonoThemeDark'
-    gsettings set org.gnome.desktop.interface icon-theme 'Reversal-black-dark'
-    gsettings set org.gnome.desktop.interface cursor-theme 'Bibata-Modern-Ice'
-    
-    # Nemo specific settings for better aesthetics
-    if command -v nemo &> /dev/null; then
-        gsettings set org.nemo.desktop show-desktop-icons false 2>/dev/null
-        gsettings set org.nemo.window-state sidebar-width 200 2>/dev/null
-    fi
-    
-    success "Tema, Ikon, dan Kursor telah diterapkan!"
-else
-    warn "gsettings tidak ditemukan. Silakan atur tema secara manual."
-fi
-
-# Refresh desktop portal
-log "Refreshing desktop portal..."
-systemctl --user restart xdg-desktop-portal-gtk.service 2>/dev/null || pkill xdg-desktop-portal-gtk
-
-# Refresh xdg-desktop-portal-gtk to apply changes to file picker
-log "Refreshing desktop portal..."
-systemctl --user restart xdg-desktop-portal-gtk.service 2>/dev/null || pkill xdg-desktop-portal-gtk
-
-echo ""
-echo -e "${GREEN}=== Instalasi Selesai! ===${NC}"
-echo "Silakan restart terminal atau source ~/.bashrc untuk melihat perubahan."
-echo "Nikmati setup Monochrome kamu! 🏁"
+echo
+success "Install complete. Restart Hyprland session to apply everything."

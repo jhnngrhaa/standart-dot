@@ -1,59 +1,133 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Warna untuk output agar estetik
-PURPLE='\033[0;35m'
-BLUE='\033[0;34m'
 GREEN='\033[0;32m'
+BLUE='\033[0;34m'
+YELLOW='\033[1;33m'
+RED='\033[0;31m'
 NC='\033[0m'
 
-DOTFILES_DIR="$HOME/dotfiles"
-CONFIG_DIR="$HOME/.config"
-
-echo -e "${PURPLE}======================================${NC}"
-echo -e "${PURPLE}   SYMLINK SETUP (No Installation)    ${NC}"
-echo -e "${PURPLE}======================================${NC}"
-
-# Fungsi untuk membuat symlink secara aman
-link_folder() {
-    local folder=$1
-    local src="$DOTFILES_DIR/$folder"
-    local dest="$CONFIG_DIR/$folder"
-
-    if [ -d "$src" ]; then
-        echo -e "${BLUE}[Processing]${NC} $folder"
-        
-        # Hapus jika folder/link lama sudah ada agar tidak loop
-        if [ -d "$dest" ] || [ -L "$dest" ]; then
-            rm -rf "$dest"
-        fi
-        
-        # Buat symlink baru
-        ln -s "$src" "$dest"
-        echo -e "${GREEN}[Success]${NC} $folder linked."
-    else
-        echo -e "${BLUE}[Skipped]${NC} $folder not found in dotfiles."
-    fi
+log() {
+  echo -e "${BLUE}[INFO]${NC} $1"
 }
 
-# 1. Pastikan direktori .config ada
+success() {
+  echo -e "${GREEN}[OK]${NC} $1"
+}
+
+warn() {
+  echo -e "${YELLOW}[WARN]${NC} $1"
+}
+
+error() {
+  echo -e "${RED}[ERROR]${NC} $1"
+}
+
+DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CONFIG_DIR="$HOME/.config"
+BACKUP_SUFFIX="$(date +%Y%m%d_%H%M%S)"
+
+backup_target() {
+  local target_path="$1"
+  if [ -e "$target_path" ] || [ -L "$target_path" ]; then
+    mv "$target_path" "${target_path}.bak_${BACKUP_SUFFIX}"
+    success "Backup created: ${target_path}.bak_${BACKUP_SUFFIX}"
+  fi
+}
+
+link_config() {
+  local name="$1"
+  local src="$DOTFILES_DIR/$name"
+  local dst="$CONFIG_DIR/$name"
+
+  if [ ! -e "$src" ]; then
+    warn "Source not found, skipped: $src"
+    return
+  fi
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "$name already linked."
+    return
+  fi
+
+  backup_target "$dst"
+  ln -s "$src" "$dst"
+  success "Linked: $dst -> $src"
+}
+
+link_home_file() {
+  local file_name="$1"
+  local src="$DOTFILES_DIR/$file_name"
+  local dst="$HOME/$file_name"
+
+  if [ ! -f "$src" ]; then
+    warn "File not found, skipped: $src"
+    return
+  fi
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "$file_name already linked."
+    return
+  fi
+
+  backup_target "$dst"
+  ln -s "$src" "$dst"
+  success "Linked: $dst -> $src"
+}
+
+setup_fonts() {
+  local src="$DOTFILES_DIR/fonts"
+  local dst_dir="$HOME/.local/share"
+  local dst="$dst_dir/fonts"
+
+  if [ ! -d "$src" ]; then
+    warn "Fonts directory not found, skipped."
+    return
+  fi
+
+  mkdir -p "$dst_dir"
+
+  if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$src" ]; then
+    success "Fonts already linked."
+  else
+    backup_target "$dst"
+    ln -s "$src" "$dst"
+    success "Linked fonts: $dst -> $src"
+  fi
+
+  if command -v fc-cache >/dev/null 2>&1; then
+    fc-cache -fv >/dev/null 2>&1 || warn "fc-cache failed."
+    success "Font cache refreshed."
+  fi
+}
+
+echo
+log "Standart Dot Setup (Symlink Only)"
+warn "No package installation will be performed."
+warn "Existing config/files will be backed up with suffix .bak_${BACKUP_SUFFIX}."
+
+read -r -p "Continue setup? [Y/n]: " answer
+case "$answer" in
+  ""|Y|y|YES|yes) ;;
+  *)
+    error "Setup cancelled."
+    exit 1
+    ;;
+esac
+
 mkdir -p "$CONFIG_DIR"
 
-# 2. List folder yang mau di-link (tambah/hapus sesuai kebutuhan)
-link_folder "hypr"
-link_folder "waybar"
-link_folder "rofi"
-link_folder "eww"
-link_folder "networkmanager-dmenu"
-link_folder "gtk-3.0"
-link_folder "gtk-4.0"
+link_config "hypr"
+link_config "waybar"
+link_config "rofi"
+link_config "eww"
+link_config "gtk-3.0"
+link_config "gtk-4.0"
+link_config "kitty"
+link_config "dunst"
+link_config "hypridle"
 
-# 3. Khusus untuk file di root home (seperti .bashrc)
-if [ -f "$DOTFILES_DIR/.bashrc" ]; then
-    rm -f "$HOME/.bashrc"
-    ln -s "$DOTFILES_DIR/.bashrc" "$HOME/.bashrc"
-    echo -e "${GREEN}[Success]${NC} .bashrc linked."
-fi
+link_home_file ".bashrc"
+setup_fonts
 
-echo -e "${PURPLE}======================================${NC}"
-echo -e "${GREEN}  All symlinks are now up to date!   ${NC}"
-echo -e "${PURPLE}======================================${NC}"
+echo
+success "Setup complete. Restart your session if needed."
