@@ -1,0 +1,108 @@
+[
+  {
+    "position": "left",
+    "exclusive": true,
+    "mode": "dock",
+    "passthrough": false,
+    "reload_style_on_change": true,
+    "gtk-layer-shell": false,
+    "width": 75,
+    "fixed-center": true,
+    "expand-center": true,
+    "spacing": 0,
+
+    "modules-left": [
+      "custom/launcher",
+      "hyprland/workspaces",
+      "battery",
+      "tray"
+    ],
+    "modules-center": [
+      "clock"
+    ],
+    "modules-right": [
+      "custom/cc",
+      "group/hardware",
+      "custom/power"
+    ],
+    "group/hardware": {
+      "orientation": "vertical",
+      "modules": [
+        "cpu",
+        "memory"
+      ]
+    },
+    "battery": {
+      "states": {
+        "warning": 30,
+        "critical": 15
+      },
+      "format": "{capacity}",
+      "format-charging": "{capacity}",
+      "format-plugged": "{capacity}",
+      "tooltip-format": "{timeTo} {capacity}%"
+    },
+    "clock": {
+      "format": "{:%H\n%M}",
+      "tooltip": true,
+      "tooltip-format": "<tt><small>{calendar}</small></tt>",
+      "calendar": {
+        "mode": "month",
+        "format": {
+          "today": "<span color='#ff6699'><b><u>{}</u></b></span>"
+        }
+      }
+    },
+    "hyprland/workspaces": {
+      "disable-scroll": true,
+      "all-outputs": true,
+      "on-click": "activate",
+      "format": "{icon}",
+      "format-icons": {
+        "1": "󰝦",
+        "2": "󰝦",
+        "3": "󰝦",
+        "4": "󰝦",
+        "active": "󱠇"
+      },
+      "persistent-workspaces": {
+        "1": [],
+        "2": [],
+        "3": [],
+        "4": []
+      }
+    },
+    "custom/launcher": {
+      "format": "󰀻",
+      "on-click": "rofi -show drun -theme ~/.config/rofi/lyon.rasi",
+      "tooltip": false
+    },
+    "custom/power": {
+      "format": "󰗽",
+      "on-click": "~/.config/waybar/scripts/power-menu.sh",
+      "tooltip": false
+    },
+    "tray": {
+      "icon-size": 20,
+      "spacing": 32,
+      "ignore-list": [
+        "blueman-applet"
+      ]
+    },
+    "custom/cc": {
+      "format": "󰬪",
+      "on-click": "~/.config/waybar/scripts/eww-control-center-toggle.sh",
+      "tooltip": false
+    },
+    "cpu": {
+      "format": "CPU\n{usage}%",
+      "tooltip": true,
+      "interval": 2
+    },
+    "memory": {
+      "format": "RAM\n{}%",
+      "tooltip": true,
+      "interval": 2
+    }
+  }
+]
